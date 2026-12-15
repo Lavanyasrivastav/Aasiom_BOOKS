@@ -51,7 +51,7 @@ test('workspace lifecycle, delta sync and bootstrap round-trip', async () => {
   const { token } = await register('sync@example.com');
   const ws = (await call('POST', '/api/workspaces', { token, body: { id: 'ws1', name: 'Shop', currency: 'USD', settings: { seq: { invoice: 1 } } } })).body;
   assert.equal(ws.id, 'ws1');
-  const inv = { id: 'i1', number: 'INV-0001', contactId: 'c1', date: today(), lines: [{ name: 'x', qty: 1, rate: 10 }] };
+  const inv = { id: 'i1', number: 'INV-0001', contactId: 'c1', date: today(), status: 'draft', lines: [{ name: 'x', qty: 1, rate: 10 }] };
   const r = await call('POST', '/api/workspaces/ws1/sync', { token, body: {
     workspace: { settings: { seq: { invoice: 2 } } },
     upserts: { contacts: [{ id: 'c1', name: 'Acme', type: 'customer' }], invoices: [inv] },
@@ -153,7 +153,8 @@ test('new document collections, credit-note refunds and recurring bills', async 
     salesorders: [doc('so1', 'SO-0001')], challans: [doc('dc1', 'DC-0001')], creditnotes: [doc('cn1', 'CN-0001')],
     purchaseorders: [doc('po1', 'PO-0001')], vendorcredits: [doc('vc1', 'VC-0001')],
     pricelists: [{ id: 'pl1', name: 'Wholesale', type: 'sales' }], adjustments: [{ id: 'a1', date: today(), itemId: 'i1', qty: -2 }],
-    payments: [{ id: 'p1', docId: 'cn1', amount: 2, date: today(), kind: 'refund' }],
+    banks: [{ id: 'bk1', name: 'Main bank' }],
+    payments: [{ id: 'p1', docId: 'cn1', amount: 2, date: today(), kind: 'refund', bank: 'bk1' }],
     recurring: [{ id: 'rb', kind: 'bill', name: 'Rent', freq: 'monthly', next: addMonths(today(), -1), status: 'active', tpl: { contactId: 'c1', lines: [{ name: 'Rent', qty: 1, rate: 100 }] } }],
   } } });
   assert.equal(r.status, 200);

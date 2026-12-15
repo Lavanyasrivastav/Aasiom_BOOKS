@@ -48,7 +48,11 @@ const rules = {
 
 function balanced(lines) {
   let dr = 0, cr = 0;
-  for (const l of lines) { dr += Number(l.debit) || 0; cr += Number(l.credit) || 0; }
+  for (const l of lines) {
+    const d = Number(l.debit) || 0, c = Number(l.credit) || 0;
+    if (d < 0 || c < 0 || (d > 0) === (c > 0)) return false;   // each line: exactly one positive side
+    dr += d; cr += c;
+  }
   return Math.abs(dr - cr) < 0.005;
 }
 

@@ -20,12 +20,14 @@ export function createRecurringService(repos) {
     return repos.transaction(async (tr) => {
       const ws = await tr.workspaces.byId(wsId);           // re-read inside the transaction
       const settings = ws.settings;
+      const lock = settings.lockDate || '';
       settings.prefix ||= { invoice: 'INV-' }; settings.seq ||= { invoice: 1 };
       let created = 0;
       const due = profiles.filter((r) => r.status !== 'paused' && r.next && r.next <= t);
       for (const r of due) {
         let guard = 0;
         while (r.next && r.next <= t && (!r.end || r.next <= r.end) && guard++ < 36) {
+          if (lock && r.next <= lock) { r.next = nextDate(r.next, r.freq); continue; }   // closed period: skip, do not post
           const tpl = r.tpl || {};
           if (r.kind === 'invoice') {
             const n = settings.seq.invoice || 1;

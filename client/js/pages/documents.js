@@ -184,7 +184,7 @@ function docView(kind, id) {
 Act.print = () => window.print();
 const curDoc = () => { const [a, id] = location.hash.slice(2).split(/[\/?]/), k = kindOfCol(a); return { k, id, d: DB.find(DOC[k].col, id) }; };
 Act['doc-email'] = () => { const { k, d } = curDoc(), c = DB.find('contacts', d.contactId) || {}, t = docTotals(d); location.href = `mailto:${c.email || ''}?subject=${encodeURIComponent(`${DOC[k].label} ${d.number} from ${DB.S.company}`)}&body=${encodeURIComponent(`Hi ${c.name || ''},\n\nPlease find ${DOC[k].label.toLowerCase()} ${d.number} for ${money(t.total, d.currency)}${d.due ? ', due ' + fmtDate(d.due) : ''}.\n\nThank you,\n${DB.S.company}`)}`; toast('Opening your email app — attach the PDF from Print / PDF'); };
-Act['doc-status'] = el => { const { k, id, d } = curDoc(); if (DOC[k].post && isLocked(d.date)) return lockWarn(); DB.update(DOC[k].col, id, { status: el.dataset.s }); toast('Status updated'); };
+Act['doc-status'] = el => { const { k, id, d } = curDoc(); if (DOC[k].post && isLocked(d.date)) return lockWarn(); if (el.dataset.s === 'void' && paidOf(d.id) > 0) return toast('This has payments or credits applied. Remove them before voiding.', 'err'); DB.update(DOC[k].col, id, { status: el.dataset.s }); toast('Status updated'); };
 Act['del-doc'] = async el => {
   const { c, id } = el.dataset, K = DOC[kindOfCol(c)], d = DB.find(c, id); if (K.post && isLocked(d.date)) return lockWarn();
   if (await confirmDlg('Delete this document and its payments?')) {
