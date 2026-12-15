@@ -85,12 +85,12 @@ const DB = {
   add(c, o) { o.id = o.id || uid(); o.created = o.created || Date.now(); this.d[c].push(o); this.changed(); return o; },
   update(c, id, p) { const o = this.find(c, id); if (o) Object.assign(o, p); this.changed(); return o; },
   remove(c, id) { const a = this.d[c], i = a.findIndex((x) => x.id === id); if (i >= 0) a.splice(i, 1); this.changed(); },
-  changed(silent) { this._led = null; this._acc = null; this.save(); if (!silent) Bus.emit('change'); },
+  changed(silent) { freezeIssued(this.d); this._led = null; this._acc = null; this.save(); if (!silent) Bus.emit('change'); },
   peekNo(k) { const S = this.S; return `${S.prefix[k] || ''}${String(S.seq[k] || 1).padStart(4, '0')}`; },
   bumpNo(k) { this.S.seq[k] = (this.S.seq[k] || 1) + 1; },
   addWorkspace(o) { const w = makeWorkspace(o); this.state.workspaces.push(w); this.state.current = w.id; this._led = this._acc = null; this.save(); return w; },
   switchTo(id) { this.state.current = id; this._led = this._acc = null; lsSet(CUR_KEY, id); },
-  ledger() { return this._led || (this._led = buildLedger()); },
+  ledger() { if (!this._led) { if (freezeIssued(this.d)) this.save(); this._led = buildLedger(); } return this._led; },
   accounts() { return this._acc || (this._acc = BASE_COA.concat(this.d.coa.map((a) => ({ ...a, custom: true })), this.d.banks.map((b) => ({ code: 'bank:' + b.id, name: b.name, type: 'asset', group: 'Cash & Bank' })))); },
 };
 /** older workspaces predate some settings — fill defaults so every page can rely on them */

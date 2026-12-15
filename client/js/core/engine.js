@@ -102,6 +102,59 @@ function stockOf(item) {
   return q;
 }
 
+/* ---------- double-entry ledger ----------
+   Posting documents (invoices, bills, credit notes, vendor credits) are FROZEN when they are issued:
+   their journal lines are stored in doc.frozen and not recomputed afterwards, so later changes to
+   item costs or tax rules cannot rewrite past profit. Drafts are never posted. Editing a live
+   document re-freezes it (an explicit correction). */
+const POSTING = [['invoices', 'invoice'], ['bills', 'bill'], ['creditnotes', 'creditnote'], ['vendorcredits', 'vendorcredit']];
+function docEntries(kind, doc, items) {
+  const E = [], n = doc.number, date = doc.date;
+  const push = (acc, dr, cr, memo) => {
+    const v = r2((dr || 0) - (cr || 0)); if (!v) return;
+    E.push({ date, acc, dr: v > 0 ? v : 0, cr: v < 0 ? -v : 0, ref: n || '', memo: memo || '', tag: '' });
+  };
+  const t = docTotals(doc), r = doc.rate || 1, k = 1 - (t.sub ? t.discount / t.sub : 0);
+  const stockCost = (l, it) => (+l.qty || 0) * it.cost * r;
+  if (kind === 'invoice') {
+    if (doc.isOpening) { const v = t.total * r; push('1100', v, 0, 'Opening balance'); push('3100', 0, v, 'Opening balance'); return E; }
+    const m = 'Invoice ' + n; push('1100', t.total * r, 0, m);
+    for (const l of doc.lines) {
+      const it = items[l.itemId], goods = it && it.type === 'goods';
+      push(goods ? '4000' : '4100', 0, lineNet(l) * k * r, m);
+      if (goods && it.cost) { const c = stockCost(l, it); push('5000', c, 0, 'COGS ' + n); push('1200', 0, c, 'COGS ' + n); }
+    }
+    push('2100', 0, t.tax * r, m + ' tax'); push('4900', 0, t.adj * r, m + ' adjustment');
+  } else if (kind === 'bill') {
+    if (doc.isOpening) { const v = t.total * r; push('3100', v, 0, 'Opening balance'); push('2000', 0, v, 'Opening balance'); return E; }
+    const m = 'Bill ' + n;
+    for (const l of doc.lines) { const it = items[l.itemId]; push(it && it.type === 'goods' ? '1200' : (l.acc || '6990'), lineNet(l) * k * r, 0, m); }
+    push('2100', t.tax * r, 0, m + ' input tax'); push('6990', t.adj * r, 0, m + ' adjustment');
+    push('2000', 0, t.total * r, m);
+  } else if (kind === 'creditnote') {
+    const m = 'Credit note ' + n;
+    for (const l of doc.lines) {
+      const it = items[l.itemId], goods = it && it.type === 'goods';
+      push(goods ? '4000' : '4100', lineNet(l) * k * r, 0, m);
+      if (goods && it.cost) { const c = stockCost(l, it); push('1200', c, 0, 'Stock returned ' + n); push('5000', 0, c, 'Stock returned ' + n); }
+    }
+    push('2100', t.tax * r, 0, m + ' tax'); push('4900', t.adj * r, 0, m + ' adjustment'); push('1100', 0, t.total * r, m);
+  } else {
+    const m = 'Vendor credit ' + n; push('2000', t.total * r, 0, m);
+    for (const l of doc.lines) { const it = items[l.itemId]; push(it && it.type === 'goods' ? '1200' : (l.acc || '6990'), 0, lineNet(l) * k * r, m); }
+    push('2100', 0, t.tax * r, m + ' tax'); push('6990', 0, t.adj * r, m + ' adjustment');
+  }
+  return E;
+}
+/** freezes every live posting document that has no frozen lines yet; returns how many were frozen */
+function freezeIssued(d) {
+  const items = Object.fromEntries(d.items.map(i => [i.id, i])); let n = 0;
+  for (const [col, kind] of POSTING) for (const x of d[col]) {
+    if (x.status === 'draft' || x.status === 'void' || x.frozen) continue;
+    x.frozen = docEntries(kind, x, items); n++;
+  }
+  return n;
+}
 /* ---------- double-entry ledger generated from every transaction ---------- */
 function buildLedger() {
   const d = DB.d, L = [];
@@ -114,43 +167,9 @@ function buildLedger() {
   const docs = {};
   for (const b of d.banks) if (+b.opening) { const a = 'bank:' + b.id; push(b.openDate || today(), a, +b.opening, 0, 'OPEN', 'Opening balance — ' + b.name, 'Opening'); push(b.openDate || today(), '3100', 0, +b.opening, 'OPEN', 'Opening balance — ' + b.name); }
   for (const i of d.items) if (i.type === 'goods' && +i.opening && +i.cost) { const v = i.opening * i.cost, od = i.openDate || '2000-01-01'; push(od, '1200', v, 0, 'OPEN', 'Opening stock — ' + i.name); push(od, '3100', 0, v, 'OPEN', 'Opening stock — ' + i.name); }
-  for (const inv of d.invoices) {
-    docs[inv.id] = inv; if (!live(inv)) continue;
-    if (inv.isOpening) { const v = docTotals(inv).total * (inv.rate || 1); push(inv.date, '1100', v, 0, inv.number, 'Opening balance'); push(inv.date, '3100', 0, v, inv.number, 'Opening balance'); continue; }
-    const t = docTotals(inv), r = inv.rate || 1, k = 1 - (t.sub ? t.discount / t.sub : 0), m = 'Invoice ' + inv.number;
-    push(inv.date, '1100', t.total * r, 0, inv.number, m);
-    for (const l of inv.lines) {
-      const it = items[l.itemId], goods = it && it.type === 'goods';
-      push(inv.date, goods ? '4000' : '4100', 0, lineNet(l) * k * r, inv.number, m);
-      if (goods && it.cost) { const c = (+l.qty || 0) * it.cost * r; push(inv.date, '5000', c, 0, inv.number, 'COGS ' + inv.number); push(inv.date, '1200', 0, c, inv.number, 'COGS ' + inv.number); }
-    }
-    push(inv.date, '2100', 0, t.tax * r, inv.number, m + ' tax'); push(inv.date, '4900', 0, t.adj * r, inv.number, m + ' adjustment');
-  }
-  for (const b of d.bills) {
-    docs[b.id] = b; if (!live(b)) continue;
-    if (b.isOpening) { const v = docTotals(b).total * (b.rate || 1); push(b.date, '3100', v, 0, b.number, 'Opening balance'); push(b.date, '2000', 0, v, b.number, 'Opening balance'); continue; }
-    const t = docTotals(b), r = b.rate || 1, k = 1 - (t.sub ? t.discount / t.sub : 0), m = 'Bill ' + b.number;
-    for (const l of b.lines) { const it = items[l.itemId]; push(b.date, it && it.type === 'goods' ? '1200' : (l.acc || '6990'), lineNet(l) * k * r, 0, b.number, m); }
-    push(b.date, '2100', t.tax * r, 0, b.number, m + ' input tax'); push(b.date, '6990', t.adj * r, 0, b.number, m + ' adjustment');
-    push(b.date, '2000', 0, t.total * r, b.number, m);
-  }
-  for (const cn of d.creditnotes) {            // customer credit note: reverses sales, reduces receivable
-    docs[cn.id] = cn; if (!live(cn)) continue;
-    const t = docTotals(cn), r = cn.rate || 1, k = 1 - (t.sub ? t.discount / t.sub : 0), m = 'Credit note ' + cn.number;
-    for (const l of cn.lines) {
-      const it = items[l.itemId], goods = it && it.type === 'goods';
-      push(cn.date, goods ? '4000' : '4100', lineNet(l) * k * r, 0, cn.number, m);
-      if (goods && it.cost) { const c = (+l.qty || 0) * it.cost * r; push(cn.date, '1200', c, 0, cn.number, 'Stock returned ' + cn.number); push(cn.date, '5000', 0, c, cn.number, 'Stock returned ' + cn.number); }
-    }
-    push(cn.date, '2100', t.tax * r, 0, cn.number, m + ' tax'); push(cn.date, '4900', t.adj * r, 0, cn.number, m + ' adjustment');
-    push(cn.date, '1100', 0, t.total * r, cn.number, m);
-  }
-  for (const vc of d.vendorcredits) {          // vendor credit: reduces payable and the cost it was booked to
-    docs[vc.id] = vc; if (!live(vc)) continue;
-    const t = docTotals(vc), r = vc.rate || 1, k = 1 - (t.sub ? t.discount / t.sub : 0), m = 'Vendor credit ' + vc.number;
-    push(vc.date, '2000', t.total * r, 0, vc.number, m);
-    for (const l of vc.lines) { const it = items[l.itemId]; push(vc.date, it && it.type === 'goods' ? '1200' : (l.acc || '6990'), 0, lineNet(l) * k * r, vc.number, m); }
-    push(vc.date, '2100', 0, t.tax * r, vc.number, m + ' tax'); push(vc.date, '6990', 0, t.adj * r, vc.number, m + ' adjustment');
+  for (const [col, kind] of POSTING) for (const x of d[col]) {
+    docs[x.id] = x; if (!live(x)) continue;
+    for (const e of x.frozen || docEntries(kind, x, items)) L.push({ ...e });
   }
   for (const a of d.adjustments) {              // inventory adjustment: stock gain/loss against an account
     const it = items[a.itemId]; if (!it) continue; const v = (+a.qty || 0) * (it.cost || 0), acc = a.account || '5000', m = 'Inventory adjustment — ' + it.name;

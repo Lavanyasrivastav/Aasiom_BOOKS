@@ -146,7 +146,7 @@ Act['doc-save'] = async el => {
   if (K.post && isLocked(d.date)) return lockWarn();
   const want = el.dataset.s === 'draft' ? 'draft' : K.openStatus; let saved;
   if (ED.isNew) { d.status = want; if (d.number === DB.peekNo(kind)) DB.bumpNo(kind); saved = DB.add(K.col, d); }
-  else { if (want !== 'draft' && d.status === 'draft') d.status = want; saved = DB.update(K.col, d.id, d); }
+  else { if (want !== 'draft' && d.status === 'draft') d.status = want; const cur = DB.find(K.col, d.id); if (cur) delete cur.frozen; saved = DB.update(K.col, d.id, d); }
   const files = Attach.pending.length; ED = null; if (files) await Attach.flush(kind, saved.id);
   toast(`${K.label} ${saved.number} saved`); go(`${K.route}/${saved.id}`);
 };
@@ -193,10 +193,10 @@ Act['del-doc'] = async el => {
     DB.remove(c, id); go(K.route);
   }
 };
-Act['doc-clone'] = el => { const { k, d: src } = curDoc(), n = JSON.parse(JSON.stringify(src)); delete n.id; delete n.applied; delete n.from; n.number = DB.peekNo(k); DB.bumpNo(k); n.date = today(); n.due = addDays(today(), 15); n.status = 'draft'; n.created = Date.now(); const o = DB.add(DOC[k].col, n); toast('Cloned as draft'); go(`${DOC[k].route}/${o.id}/edit`); };
+Act['doc-clone'] = el => { const { k, d: src } = curDoc(), n = JSON.parse(JSON.stringify(src)); delete n.id; delete n.applied; delete n.from; delete n.frozen; n.number = DB.peekNo(k); DB.bumpNo(k); n.date = today(); n.due = addDays(today(), 15); n.status = 'draft'; n.created = Date.now(); const o = DB.add(DOC[k].col, n); toast('Cloned as draft'); go(`${DOC[k].route}/${o.id}/edit`); };
 Act['convert-doc'] = el => {
   const { k, to, id } = el.dataset, src = DB.find(DOC[k].col, id), T = DOC[to], after = DOC[k].convert.find(x => x[0] === to)[2];
-  const n = JSON.parse(JSON.stringify(src)); for (const f of ['id', 'applied', 'isOpening']) delete n[f];
+  const n = JSON.parse(JSON.stringify(src)); for (const f of ['id', 'applied', 'isOpening', 'frozen']) delete n[f];
   Object.assign(n, { number: DB.peekNo(to), date: today(), status: 'draft', created: Date.now(), from: { kind: k, id } });
   if (T.hasDue) n.due = dueFor(DB.find('contacts', n.contactId), today()); if (T.d2) n.expiry = addDays(today(), 14);
   DB.bumpNo(to); const o = DB.add(T.col, n); DB.update(DOC[k].col, id, { status: after });
