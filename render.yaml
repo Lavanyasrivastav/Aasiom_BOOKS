@@ -1,0 +1,27 @@
+# Render blueprint. Region is Singapore: Render has no India region (see README, "Hosting").
+services:
+  - type: web
+    name: aasiom-books
+    runtime: docker
+    region: singapore
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: aasiom-db
+          property: connectionString
+      - key: PGSSL
+        value: "false"          # internal connection inside the Render region
+      - key: ALLOW_REGISTRATION
+        value: "true"           # set to "false" after the owner account is created
+
+databases:
+  - name: aasiom-db
+    region: singapore
+    plan: basic-256mb
+    postgresMajorVersion: "17"

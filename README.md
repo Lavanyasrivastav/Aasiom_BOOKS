@@ -1,6 +1,6 @@
 # Aasiom Books
 
-A personal accounting suite (Zoho Books Premium style, plus extras) — **Node/Express API + SQLite + vanilla-JS client**.
+A personal accounting suite (Zoho Books Premium style, plus extras) — **Node/Express API + PostgreSQL + vanilla-JS client**.
 Multi-user, multi-workspace, real double-entry ledger, server-side persistence.
 
 ## Run it
@@ -11,7 +11,7 @@ npm start            # http://localhost:3000
 npm run dev          # auto-restart on change
 npm test             # 13 API integration tests
 ```
-Requires **Node 22.5+** (uses the built-in `node:sqlite`; no native modules to compile).
+Requires **Node 22+** and **PostgreSQL 17** (set `DATABASE_URL`; the schema is applied automatically on start).
 Create your account on the first screen. After you've signed up, set `ALLOW_REGISTRATION=false` to close sign-ups.
 Config lives in env vars — see [.env.example](.env.example). Docker: `docker build -t aasiom . && docker run -p 3000:3000 -v aasiom-data:/app/server/data aasiom`.
 
@@ -32,7 +32,7 @@ aasiom-books/
 │  │  ├─ validators/              per-collection record validation
 │  │  └─ utils/                   HttpError, date helpers
 │  ├─ tests/api.test.js          integration tests (real HTTP, in-memory DB)
-│  └─ data/                       SQLite file + secret (git-ignored)
+│  └─ data/                       dev JWT secret (git-ignored)
 └─ client/                       ← frontend (static, served by Express)
    ├─ index.html
    ├─ css/styles.css              design system, themes, animations
@@ -89,4 +89,4 @@ Conversions: quote → sales order/invoice · sales order → invoice/challan ·
 ## Notes / limits
 * Reports and the ledger are computed in the browser from your synced data (fast, and exactly what the server stores). The server validates structure and enforces ownership, but doesn't recompute accounting totals.
 * Not implemented (needs third-party services or large subsystems): live Google OAuth sync (use the Google CSV export instead), pulling details from the GST portal (GSTIN is validated locally), e-invoicing / e-way bills, payment gateways, bank-feed connections, a customer portal, e-mail sending from the server, `.xlsx` import (save as CSV), multi-user roles inside one workspace, and bulk row actions.
-* Single-node design (SQLite + in-memory rate limiter). Put it behind HTTPS (e.g. a reverse proxy) when exposing it to the internet.
+* Single-node design (in-memory rate limiter). Put it behind HTTPS (e.g. a reverse proxy) when exposing it to the internet.

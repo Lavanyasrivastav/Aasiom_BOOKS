@@ -2,10 +2,10 @@ import { HttpError, unauthorized } from '../utils/httpError.js';
 import { verifyToken } from '../services/auth.service.js';
 
 /** Resolves the Bearer token into req.user */
-export const requireAuth = (repos) => (req, _res, next) => {
+export const requireAuth = (repos) => async (req, _res, next) => {
   const h = req.headers.authorization || '';
   if (!h.startsWith('Bearer ')) throw unauthorized();
-  const user = repos.users.byId(verifyToken(h.slice(7)));
+  const user = await repos.users.byId(verifyToken(h.slice(7)));
   if (!user) throw unauthorized('Account no longer exists');
   req.user = user;
   next();

@@ -1,0 +1,32 @@
+# Local development stack: PostgreSQL + the app. For production use the Render blueprint (render.yaml).
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: aasiom
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change_me_locally}
+      POSTGRES_DB: aasiom
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aasiom -d aasiom"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (32+ characters)}
+      DATABASE_URL: postgres://aasiom:${DB_PASSWORD:-change_me_locally}@db:5432/aasiom
+      ALLOW_REGISTRATION: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - appdata:/app/server/data
+volumes:
+  pgdata:
+  appdata:

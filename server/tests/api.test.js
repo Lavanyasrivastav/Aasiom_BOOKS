@@ -1,15 +1,21 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import pg from 'pg';
 import { createApp } from '../src/app.js';
+import { migratePg } from '../src/db/pg/migrate.js';
 import { today, addMonths } from '../src/utils/dates.js';
 
+const url = process.env.TEST_DATABASE_URL || 'postgres://aasiom:aasiom_dev@127.0.0.1:5433/aasiom_test';
+const pool = new pg.Pool({ connectionString: url, max: 4 });
 let server, base, ctx;
 before(async () => {
-  ctx = createApp({ dbFile: ':memory:' });
+  const c = await pool.connect();
+  try { await c.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;'); await migratePg(c); } finally { c.release(); }
+  ctx = createApp({ pool });
   await new Promise((r) => { server = ctx.app.listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => { server.close(); ctx.db.close(); });
+after(async () => { server.close(); await pool.end(); });
 
 async function call(method, path, { token, body } = {}) {
   const res = await fetch(base + path, {
